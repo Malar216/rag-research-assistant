@@ -1,0 +1,331 @@
+# All paths, model names, hyperparameters and URIs.
+# Override any leaf with an env var: RPA__<SECTION>__<KEY>=value
+#   e.g. RPA__INDEX__URI=http://localhost:19530   RPA__RERANK__TOP_K=10
+
+seed: 42
+device: auto            # auto -> mps if available, else cpu
+log_level: INFO
+
+paths:
+  data_dir: data
+  raw_dir: data/raw
+  processed_dir: data/processed
+  chunks_dir: data/chunks
+  queries_dir: data/queries
+  index_dir: data/index
+  models_dir: models
+  reports_dir: reports
+  figures_dir: reports/figures
+  prompts_dir: prompts
+  embeddings_dir: data/embeddings   # cached chunk vectors per system x chunker_version
+  hf_cache: models/hf_cache     # Hugging Face model/tokenizer cache, kept inside the project
+
+data:
+  hf_dataset: allenai/qasper
+  hf_revision: 06806e4608976fc2fac0a090ac425d5b2b29caf4   # refs/convert/parquet commit (the repo is script-only)
+  splits: [train, validation, test]
+  expected_papers: {train: 888, validation: 281, test: 416, total: 1585}
+  expected_questions_total: 5049
+  # Which questions are scored for passage retrieval. Changing either rebuilds the corpus.
+  answerable_rule: any          # any | majority | all  (annotators who answered vs. total)
+  heading_evidence: exclude     # exclude | section  (section = score heading-only questions at section level)
+  papers_file: papers.parquet
+  questions_file: questions.parquet
+
+eda:
+  token_threshold: 256
+  top_section_names: 30
+
+chunking:
+  # Structure-based chunkers; the variants are compared in the pipeline.
+  default: fixed-256            # chosen after the Phase 2 comparison; chunker_version fixed-256-v1
+  tokenizer: sentence-transformers/all-MiniLM-L6-v2
+  # max_tokens = model input length incl. [CLS]/[SEP]; chunk text (prefix + body) gets max_tokens - 2.
+  variants:
+    section-256:   {method: section, max_tokens: 256}
+    section-128:   {method: section, max_tokens: 128}
+    paragraph-256: {method: paragraph, max_tokens: 256}
+    paragraph-128: {method: paragraph, max_tokens: 128}
+    fixed-256:     {method: fixed, max_tokens: 256, overlap: 32}
+    # parent-child: children are retrieved (embedded + BM25); their parent is returned.
+    # Parent 480 leaves room for the query inside the reranker's 512-token input.
+    pc-paragraph-128-section-480:
+      {method: parent_child, child: {method: paragraph, max_tokens: 128}, parent: {method: section, max_tokens: 480}}
+    pc-paragraph-256-section-480:
+      {method: parent_child, child: {method: paragraph, max_tokens: 256}, parent: {method: section, max_tokens: 480}}
+  version: v1                   # chunker_version = <variant>-<version>
+  min_paragraph_tokens: 40      # paragraph method: merge shorter paragraphs with the next (same section)
+  sentence_overlap: 1           # sentences repeated between pieces of a split paragraph
+  prefix_section_form: raw      # raw ("Experiments ::: Baselines") | normalized ("Experiments")
+  include_abstract: true        # abstract as its own block (section "Abstract")
+  include_captions: true        # each figure/table caption as its own block (section "Captions")
+  # Top-level section names (before " ::: ") matching these whole-word patterns are dropped.
+  drop_section_patterns: ['^references?$', '^bibliography$', '^acknowledge?ments?$']
+  section_name_map:             # normalized name -> whole-word patterns, first match wins
+    Introduction: ['^intro', '\bintroduction\b']
+    Related Work: ['related work', 'background', 'prior work', 'literature', 'previous work']
+    Method: ['method', 'approach', 'model', 'proposed', 'architecture', 'framework']
+    Experiments: ['experiment', 'setup', 'evaluation', 'implementation', 'training', 'dataset', '\bdata\b']
+    Results: ['result', 'analysis', 'discussion', 'ablation', 'error']
+    Conclusion: ['conclusion', 'future work', 'summary', 'concluding']
+    Appendix: ['appendix', 'supplementa']
+  other_section_name: Other
+
+embedding:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  dim: 384
+  max_seq_length: 256
+  batch_size: 64                # lower on OOM
+  normalize: true
+
+llm:
+  host: http://localhost:11434
+  keep_alive: 10m                   # keep the one active model loaded between calls
+  timeout_s: 300
+  max_retries: 4
+  retry_backoff_s: 2.0              # waits 2, 4, 8, 16 s between attempts
+  synthetic_model: ministral-3:8b   # pulled: Q4_K_M, 6.0 GB
+  summarizer_model: qwen3.5:9b      # pulled: NVFP4, 7.6 GB
+  judge_model: qwen3.5:9b
+  think: false                      # sent on every call (Qwen thinks by default; Ministral accepts false)
+  num_ctx:                          # set explicitly on every call
+    synthetic: 4096
+    summarize: 8192
+    judge: 8192
+  num_predict:                      # max output tokens per call
+    synthetic: 256
+    summarize: 600
+    judge: 400
+  temperature:
+    synthetic: 0.7
+    summarize: 0.2
+    judge: 0.0
+  presence_penalty: 0.0             # qwen3.5:9b ships presence_penalty 1.5; override explicitly
+
+queries:
+  # Training questions (from TRAIN-split chunks of chunking.default)
+  train_chunk_sample: 3000      # your choice (2026-11-28); nested sample, can be topped up to 6000 later
+  min_chunk_tokens: 40          # skip chunks shorter than this
+  stratify_by: section          # normalized section of the chunk; proportional allocation
+  train_prompt: prompts/train_questions_v1.txt
+  # Test research queries (one call per TEST paper)
+  test_prompt: prompts/test_queries_v2.txt   # v2: lists the title words the paraphrase must avoid
+  test_abstract_max_chars: 2500
+  # Filters (applied when building the final files; counts logged and stored in the manifest)
+  min_query_words: 3
+  max_shared_ngram: 6           # drop if it shares a run of >= 6 consecutive words with the source
+  banned_patterns:              # not standalone: refers to an unseen paper or its authors
+    - '\bthis (paper|work|study|article|passage|text|section)\b'
+    - '\b(the|these) authors\b'
+    - '\bthey\b'
+    - '\b(the|this) (proposed|presented) (method|model|approach)\b'
+  max_title_word_share: 0.5     # concept_paraphrase: drop if it reuses > this share of title content words
+  title_stopwords: [a, an, the, of, for, in, on, and, or, to, with, from, by, via, as, at, is, are,
+                    using, based, towards, toward, into, its, new, how, what, do, does, can]
+  # Human pairs: QASPER TRAIN questions with text evidence -> one evidence chunk each
+  human_pairs_per_question: 1
+  # Runs
+  dry_run_train_items: 40       # dry run = 40 train chunks + 10 test papers = 50 items
+  dry_run_test_items: 10
+  hand_check_n: 100
+  # Raw generations: data/queries/raw_train_<prompt stem>.jsonl and raw_test_<prompt stem>.jsonl,
+  # so a new prompt version starts a new resumable file and old outputs are kept.
+  train_pairs_file: train_pairs.jsonl
+  # Research queries per evaluation split (test prompt; TEST for reporting, VALIDATION for
+  # model selection only). Never generated for TRAIN papers. Order = generation order.
+  eval_query_files:
+    test: test_queries.jsonl
+    validation: val_queries.jsonl
+  triplets_file: train_triplets.jsonl
+  hand_check_file: hand_check.csv
+  dry_run_dir: data/queries/dry_run
+
+baselines:
+  # Phase 4: exact search only (FAISS IndexFlatIP on L2-normalized vectors; bm25s for BM25).
+  splits: [validation, test]       # run order: validation first (sanity), then test
+  candidate_chunks: 1000           # chunks retrieved corpus-wide before max-aggregating to papers
+  warmup_queries: 3                # untimed calls before latency is measured
+  embed_log_every: 4096            # log progress (chunks/s, ETA) every N chunks embedded
+  report_file: reports/baselines.md
+  compare_to: minilm               # paired-difference reference (the model fine-tuned in Phase 5)
+  # One entry per system. kind: bm25 | sentence_transformer | specter2. Revisions pinned.
+  systems:
+    bm25:
+      kind: bm25
+    minilm:
+      kind: sentence_transformer
+      model: sentence-transformers/all-MiniLM-L6-v2
+      revision: null               # same model as embedding.model; fine-tuned in Phase 5
+      max_seq_length: 256
+      batch_size: 64
+      query_prefix: ""
+    specter2:                      # model card: queries -> adhoc_query adapter, candidates -> proximity adapter
+      kind: specter2
+      model: allenai/specter2_base
+      revision: 3447645e1def9117997203454fa4495937bfbd83
+      query_adapter: allenai/specter2_adhoc_query
+      query_adapter_revision: 3f4448817028388648a74349ece07af4518ec5bd
+      chunk_adapter: allenai/specter2
+      chunk_adapter_revision: 2081559630a80fc5851d8f798a05ba81e9468089
+      max_seq_length: 512
+      batch_size: 32
+    specter2-base:                 # the plan's wording: queries -> adhoc_query adapter, chunks -> base model
+      kind: specter2
+      model: allenai/specter2_base
+      revision: 3447645e1def9117997203454fa4495937bfbd83
+      query_adapter: allenai/specter2_adhoc_query
+      query_adapter_revision: 3f4448817028388648a74349ece07af4518ec5bd
+      chunk_adapter: null
+      chunk_adapter_revision: null
+      max_seq_length: 512
+      batch_size: 32
+    bge-base:                      # reference; instruction on queries only (model card)
+      kind: sentence_transformer
+      model: BAAI/bge-base-en-v1.5
+      revision: a5beb1e3e68b9ab74eb54cfd186867f64f240e1a
+      max_seq_length: 512
+      batch_size: 32
+      query_prefix: "Represent this sentence for searching relevant passages: "
+
+training:
+  output_dir: models/minilm-ft          # one folder per run: <run_id>/ (checkpoints, best/, config, logs)
+  best_link: models/minilm-ft/best      # symlink to the selected run's best checkpoint (used by Phase 6)
+  base_model: sentence-transformers/all-MiniLM-L6-v2
+  # Hard negatives (train papers only)
+  bm25_top_n: 20
+  max_hard_negatives: 3                 # rows with fewer negatives are dropped (count in manifest)
+  exclude_same_section: true            # drop candidates from the positive's paper + section
+  false_negative_filter: false          # true: drop negatives the reranker scores above the positive.
+                                        # Off: reranker download declined 2026-11-29
+  mine_log_every: 1000
+  # Fine-tuning
+  loss: CachedMultipleNegativesRankingLoss   # plain MNRL at batch 64 x 5 texts ran out of MPS memory
+  mini_batch_size: 16                   # only used by the cached loss
+  batch_size: 64
+  learning_rate: 2.0e-5
+  epochs: 3
+  warmup_ratio: 0.1
+  max_seq_length: 256
+  attn_implementation: eager         # MPS fused attention has no dropout in training
+  no_duplicate_papers_in_batch: true    # batches never hold two pairs from one paper (or repeated text)
+  logging_steps: 10
+  # Checkpoint selection on VALIDATION (both modes are logged; this one picks the best epoch)
+  select_mode: paper_search
+  select_metric: recall@10
+  history_file: reports/training_history.csv
+  figure: reports/figures/training_curve.png
+
+index:
+  uri: data/index/milvus.db     # Milvus Lite file now; server / Zilliz URI later (no code change)
+  token: null
+  collection: chunks
+  embedding_model: models/minilm-ft/best   # fine-tuned MiniLM (Phase 5 best checkpoint symlink)
+  embedding_system: minilm-ft              # embeddings cache name (data/embeddings/<system>/)
+  dim: 384
+  metric: COSINE
+  index_type: FLAT              # exact search only (no IVF / HNSW)
+  bm25_analyzer: standard
+  rrf_k: 60
+  top_k: 50                     # passages returned by hybrid search (reranker input)
+  candidates_per_leg: 50        # dense and BM25 candidates fed to RRF
+  ingest_batch_size: 512
+  # VARCHAR limits (characters)
+  max_chars: {chunk_id: 64, paper_id: 32, split: 16, section: 128, title: 1024, chunk_text: 8192, chunker_version: 64}
+  # Phase 6 evaluation (ablation rows in results.csv)
+  eval_modes: [dense, hybrid]   # dense = Milvus dense-only; hybrid = dense + BM25 with RRF
+  sanity_queries: 200           # VALIDATION queries for the Milvus-vs-FAISS top-10 check
+  sanity_k: 10
+  eval_splits: [test]
+  report_file: reports/index_eval.md
+
+search:                         # `rpa search` output
+  print_k: 10
+  snippet_chars: 240
+
+rerank:
+  # bge-reranker-base (plan) is a 1.11 GB download, declined 2026-11-29; small MS MARCO
+  # cross-encoder instead. Alternative under 1 GB: cross-encoder/ms-marco-MiniLM-L12-v2.
+  model: cross-encoder/ms-marco-MiniLM-L6-v2
+  revision: 233902d25c440f23af6f7d6e94d2946bac0bee0a   # Apache-2.0, 91 MB
+  enabled: false                # off by your decision 2026-11-29: the small reranker lowered retrieval
+  depth: 50                     # hybrid passages scored by the cross-encoder (= index.top_k)
+  batch_size: 32
+  max_length: 512
+  top_k: 8                      # passages handed to the summarizer
+  max_per_paper: 3              # so the summary can draw on several papers
+  eval_system: minilm-ft-hybrid-rerank   # results.csv row name for "+ reranker"
+
+summarize:
+  prompt_file: prompts/summarize_v1.txt
+  min_sentences: 4
+  max_sentences: 8
+
+cite:
+  # A label is [paper_id:chunk_id]; one bracket may hold several, separated by ; or ,
+  label_pattern: '[^\s\[\];,]+:c\d{4}'
+  max_dropped_share: 0.3        # flag the response above this share of dropped sentences
+  no_answer_text: "The retrieved passages do not answer this query."
+  snippet_chars: 240
+
+judge:                          # Phase 8 summary evaluation (Qwen-as-judge, role "judge")
+  claim_prompt: prompts/judge_claim_v1.txt
+  relevance_prompt: prompts/judge_relevance_v1.txt
+  n_queries: 50                 # TEST queries, stratified by style
+  review_n: 20                  # responses exported for your review
+  results_jsonl: data/eval/summaries_rerank-off.jsonl   # resumable, one row per query; rerank-on run: data/eval/summaries.jsonl
+  review_csv: reports/summary_review.csv
+  report_file: reports/summary_eval.md
+
+eval:
+  # Chunker comparison (Phase 2): within-paper passage retrieval on this split.
+  chunking_split: validation
+  chunking_models: [minilm, bm25, random]
+  # Recommendation rules (ties: paired-bootstrap CI of the difference includes 0 -> fewer returned units).
+  chunking_primary: {model: minilm, metric: hit@3}     # returned unit covers an evidence paragraph
+  chunking_secondary: {model: minilm, metric: span@3}  # returned text contains the highlighted answer
+  bm25_stopwords: en
+  passage_k: [1, 3, 5]
+  paper_k: 10
+  bootstrap_samples: 1000
+  ci: 0.95
+  results_file: reports/results.csv
+  per_query_file: reports/per_query.csv   # per-query scores of every system (for paired CIs)
+  ablation:                     # Phase 7 report: each step adds one component
+    report_file: reports/ablation.md
+    splits: [test]
+    steps:
+      - {label: BM25, system: bm25}
+      - {label: MiniLM (off-the-shelf), system: minilm}
+      - {label: SPECTER2, system: specter2-base}
+      - {label: MiniLM fine-tuned, system: minilm-ft}
+      - {label: + hybrid (deployed), system: minilm-ft-hybrid}
+      - {label: + reranker (not used), system: minilm-ft-hybrid-rerank}
+    reference:
+      - {label: BGE-base, system: bge-base}
+      - {label: SPECTER2 (card setup), system: specter2}
+      - {label: MiniLM-ft dense (Milvus), system: minilm-ft-milvus-dense}
+
+perf:                           # Phase 9 measurements on this Mac (rpa perf)
+  chunk_papers: 200
+  embed_chunks: 4096
+  ingest_rows: 10000
+  latency_queries: 50
+  llm_calls: 5
+  scale_papers: [100000, 1000000]
+  json_file: reports/performance.json
+  report_file: reports/performance.md
+  scaling_file: reports/scaling.md
+
+deck:                           # Phase 10 deck assets (rpa deck)
+  deployed_system: minilm-ft-hybrid    # results.csv row of the system that runs today
+  n_examples: 3
+  examples_file: reports/examples.md
+  snippets_file: reports/code_snippets.md
+  snippets:
+    - {title: "1. Chunker: fixed 256-token windows, word-snapped, with overlap", module: chunk, functions: [chunk_fixed]}
+    - {title: "2. Training: MiniLM with (cached) MNRL and paper-unique batches", module: train, functions: [fine_tune_minilm]}
+    - {title: "3. Milvus schema (FLAT + BM25 function) and hybrid search (RRF)", module: index, functions: [collection_schema, hybrid_search]}
+    - {title: "4. Reranker with the per-paper cap", module: rerank, functions: [cap_per_paper, rerank]}
+    - {title: "5. Summary prompt", file: prompts/summarize_v1.txt}
+    - {title: "6. Citation check", module: cite, functions: [judge_sentence, check_citations]}
+    - {title: "7. The whole flow", module: pipeline, functions: [answer_query]}

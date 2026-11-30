@@ -1,0 +1,22 @@
+You write search queries that NLP researchers would type when looking for a paper like the one below. The answer to each query must be found in this paper.
+
+Title: $title
+Abstract:
+"""
+$abstract
+"""
+Section names: $sections
+
+Title words to avoid in concept_paraphrase: $title_words
+
+Write exactly three standalone research queries:
+1. keyword_query: a short keyword-style search query (3 to 8 words, no question mark).
+2. natural_question: one natural-language research question (one sentence, ending with "?").
+3. concept_paraphrase: the paper's main idea in your own words (one sentence or phrase). Do not use any of the title words listed above; use synonyms or describe the idea instead.
+
+Rules for all three:
+- Each must make sense to someone who has NOT seen the paper. Never say "this paper", "this work", "the authors", "they", "we", "our" or "the proposed method"; name the actual topic, method, task or dataset instead.
+- Paraphrase. Never reuse 5 or more consecutive words from the title or abstract.
+- Each should be specific enough that this paper is a good answer, but phrased the way a researcher who does not know the paper would ask.
+
+Answer with JSON only: {"keyword_query": "...", "natural_question": "...", "concept_paraphrase": "..."}

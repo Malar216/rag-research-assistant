@@ -1,0 +1,20 @@
+You write search queries that NLP researchers would type to find a passage like the one below.
+
+Paper title: $title
+Section: $section
+Passage:
+"""
+$passage
+"""
+
+Write exactly two queries that this passage helps answer:
+1. keyword_query: a short keyword-style search query (3 to 8 words, no question mark).
+2. natural_question: one natural-language research question (one sentence, ending with "?").
+
+Rules for both:
+- Each must make sense to someone who has NOT seen the paper. Never say "this paper", "this work", "the authors", "they", "we", "our" or "the proposed method"; name the actual topic, method, task or dataset instead.
+- Paraphrase. Do not copy phrases from the passage: never reuse 5 or more consecutive words from it.
+- Ask about the general research topic the passage informs, not about table numbers, figure ids or citation markers (BIBREF, FIGREF, TABREF).
+- Keep them different from each other.
+
+Answer with JSON only: {"keyword_query": "...", "natural_question": "..."}

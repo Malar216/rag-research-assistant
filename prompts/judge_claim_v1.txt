@@ -1,0 +1,10 @@
+You check whether a claim from a summary is supported by the passages it cites.
+
+Claim: $claim
+
+Cited passages:
+$passages
+
+For each label above, decide whether that passage by itself supports the claim (the claim's facts are stated in or directly follow from the passage). Then decide whether the claim as a whole is supported by the cited passages together.
+
+Answer with JSON only: {"supported": "yes" or "no", "supporting_labels": [labels of the passages that support the claim]}

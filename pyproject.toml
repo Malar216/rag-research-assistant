@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rpa"
+version = "0.0.1"
+description = "Research assistant POC: query -> hybrid retrieval -> rerank -> cited query-focused summary"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "torch==2.15.0",
+    "sentence-transformers==6.3.0",
+    "accelerate==1.16.0",           # required by the transformers Trainer (Phase 5)
+    "pymilvus==3.0.3",
+    "milvus-lite==3.2.2",
+    "ollama==0.6.3",
+    "datasets==5.2.0",
+    "pandas==3.1.1",
+    "pyarrow==26.0.1",
+    "faiss-cpu==1.16.0",
+    "bm25s==0.3.17",
+    "ranx==0.3.21",
+    "typer==0.29.3",
+    "pyyaml==6.0.4",
+    "matplotlib==3.11.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6"]
+
+[project.scripts]
+rpa = "rpa.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rpa"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow'"   # end-to-end tests: `pytest -m slow`
+markers = [
+    "slow: long-running tests (models, Milvus, LLM)",
+]

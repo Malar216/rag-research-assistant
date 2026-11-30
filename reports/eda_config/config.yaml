@@ -1,0 +1,179 @@
+seed: 42
+device: auto
+log_level: INFO
+paths:
+  data_dir: data
+  raw_dir: data/raw
+  processed_dir: data/processed
+  chunks_dir: data/chunks
+  queries_dir: data/queries
+  index_dir: data/index
+  models_dir: models
+  reports_dir: reports
+  figures_dir: reports/figures
+  prompts_dir: prompts
+  hf_cache: models/hf_cache
+data:
+  hf_dataset: allenai/qasper
+  hf_revision: 06806e4608976fc2fac0a090ac425d5b2b29caf4
+  splits:
+  - train
+  - validation
+  - test
+  expected_papers:
+    train: 888
+    validation: 281
+    test: 416
+    total: 1585
+  expected_questions_total: 5049
+  answerable_rule: any
+  heading_evidence: exclude
+  papers_file: papers.parquet
+  questions_file: questions.parquet
+eda:
+  token_threshold: 256
+  top_section_names: 30
+chunking:
+  default: null
+  methods:
+  - section
+  - paragraph
+  - fixed
+  tokenizer: sentence-transformers/all-MiniLM-L6-v2
+  max_tokens: 256
+  fixed_window: 256
+  fixed_overlap: 32
+  min_paragraph_tokens: 40
+  prefix_title: true
+  prefix_section: true
+  drop_sections:
+  - references
+  - acknowledgements
+  - acknowledgments
+  - acknowledgment
+  keep_captions: true
+  versions:
+    section: section-v1
+    paragraph: paragraph-v1
+    fixed: fixed-v1
+  section_name_map:
+    Introduction:
+    - introduction
+    - intro
+    Related Work:
+    - related work
+    - background
+    - prior work
+    - literature
+    Method:
+    - method
+    - approach
+    - model
+    - proposed
+    - architecture
+    Experiments:
+    - experiment
+    - setup
+    - evaluation
+    - implementation
+    Results:
+    - result
+    - analysis
+    - discussion
+    Conclusion:
+    - conclusion
+    - future work
+    - summary
+embedding:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  dim: 384
+  max_seq_length: 256
+  batch_size: 64
+  normalize: true
+llm:
+  host: http://localhost:11434
+  keep_alive: 10m
+  timeout_s: 300
+  max_retries: 4
+  retry_backoff_s: 2.0
+  synthetic_model: ministral-3:8b
+  summarizer_model: qwen3.5:9b
+  judge_model: qwen3.5:9b
+  think: false
+  num_ctx:
+    synthetic: 4096
+    summarize: 8192
+    judge: 8192
+  temperature:
+    synthetic: 0.7
+    summarize: 0.2
+    judge: 0.0
+  presence_penalty: 0.0
+queries:
+  train_chunk_sample: 6000
+  min_chunk_tokens: 40
+  questions_per_chunk: 2
+  test_queries_per_paper: 3
+  min_query_words: 3
+  max_shared_ngram: 6
+  dry_run_items: 50
+  hand_check_n: 100
+  train_pairs_file: train_pairs.jsonl
+  test_queries_file: test_queries.jsonl
+  triplets_file: train_triplets.jsonl
+  hand_check_file: hand_check.csv
+baselines:
+  bm25_k: 50
+  specter2_base: allenai/specter2_base
+  specter2_query_adapter: allenai/specter2_adhoc_query
+  bge_reference: BAAI/bge-base-en-v1.5
+training:
+  output_dir: models/minilm-ft
+  bm25_top_n: 20
+  max_hard_negatives: 3
+  false_negative_filter: true
+  loss: MultipleNegativesRankingLoss
+  batch_size: 64
+  learning_rate: 2.0e-05
+  epochs: 3
+  warmup_ratio: 0.1
+  max_seq_length: 256
+  no_duplicate_papers_in_batch: true
+index:
+  uri: data/index/milvus.db
+  token: null
+  collection: chunks
+  dim: 384
+  metric: COSINE
+  index_type: FLAT
+  bm25_analyzer: standard
+  rrf_k: 60
+  top_k: 50
+  ingest_batch_size: 512
+rerank:
+  model: BAAI/bge-reranker-base
+  enabled: true
+  batch_size: 16
+  max_length: 512
+  top_k: 8
+  max_per_paper: 3
+summarize:
+  prompt_file: prompts/summarize_v1.txt
+  judge_prompt_file: prompts/judge_v1.txt
+  min_sentences: 4
+  max_sentences: 8
+cite:
+  pattern: \[([^\[\]:\s]+):([^\[\]\s]+)\]
+  max_dropped_share: 0.3
+  no_answer_text: The retrieved passages do not answer this query.
+eval:
+  passage_k:
+  - 1
+  - 3
+  - 5
+  paper_k: 10
+  bootstrap_samples: 1000
+  ci: 0.95
+  summary_eval_n: 50
+  summary_review_n: 20
+  results_file: reports/results.csv

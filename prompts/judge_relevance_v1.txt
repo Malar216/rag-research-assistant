@@ -1,0 +1,15 @@
+You rate how well a summary answers a research query.
+
+Query: $query
+
+Summary:
+$summary
+
+Score from 1 to 5:
+5 = directly and fully answers the query;
+4 = answers it, with minor gaps;
+3 = partly answers it or is only loosely on topic;
+2 = mostly about something else;
+1 = does not address the query (an explicit "the passages do not answer this query" scores 1).
+
+Answer with JSON only: {"score": 1-5, "reason": "one short sentence"}
