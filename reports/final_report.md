@@ -1,6 +1,6 @@
 # A query-focused research assistant for NLP papers, built on one laptop
 
-*Final report for the case study. The sections follow the deck. Every number comes from a file in
+*Final report for the case study. Every number comes from a file in
 `reports/` that the pipeline regenerates; 95% bootstrap confidence intervals are in brackets.*
 
 ## 1. Problem
@@ -267,5 +267,5 @@ The LLM's cost grows with traffic, not with corpus size.
 **Reports:**
 `eda.md`, `chunking_comparison.md`, `baselines.md`, `index_eval.md`, `ablation.md`,
 `summary_eval.md` (and `_rerank_on`), `performance.md`, `scaling.md`, `examples.md`,
-`code_snippets.md`, `results.csv`, `per_query.csv`.
+`results.csv`, `per_query.csv`.
 

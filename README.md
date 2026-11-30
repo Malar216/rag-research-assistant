@@ -74,9 +74,8 @@ Hugging Face models and the dataset download on first use into `models/hf_cache/
 | `rerank` | `reports/ablation.md` (full ablation) | ~9 min |
 | `summary` | `reports/summary_eval.md`, `summary_review.csv` (Qwen as judge) | 38 min |
 
-Also available: `rpa perf` writes `reports/performance.md` and `scaling.md`; `rpa deck` writes
-the figures, `examples.md` and `code_snippets.md`. Each stage also has its own command; see
-`rpa --help`.
+Also available: `rpa perf` writes `reports/performance.md` and `scaling.md`. Each stage also has
+its own command; see `rpa --help`.
 
 Only one heavy job should run at a time on this laptop: LLM generation, training, bulk
 embedding or summary evaluation. Long stages log their progress and resume after an
@@ -118,7 +117,7 @@ override any key: `RPA__<SECTION>__<KEY>=value`, for example `RPA__INDEX__URI=ht
 | `summarize`, `cite` | summary prompt and sentence range; citation pattern, drop threshold, no-answer sentence |
 | `judge` | Phase 8 judge prompts, 50 queries, output files |
 | `eval` | k values, bootstrap settings, results files, ablation steps |
-| `perf`, `deck`, `search` | measurement sizes, deck assets, `rpa search` output |
+| `perf`, `search` | measurement sizes, `rpa search` output |
 
 ## Repository
 

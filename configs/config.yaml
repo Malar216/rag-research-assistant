@@ -315,17 +315,3 @@ perf:                           # Phase 9 measurements on this Mac (rpa perf)
   json_file: reports/performance.json
   report_file: reports/performance.md
   scaling_file: reports/scaling.md
-
-deck:                           # Phase 10 deck assets (rpa deck)
-  deployed_system: minilm-ft-hybrid    # results.csv row of the system that runs today
-  n_examples: 3
-  examples_file: reports/examples.md
-  snippets_file: reports/code_snippets.md
-  snippets:
-    - {title: "1. Chunker: fixed 256-token windows, word-snapped, with overlap", module: chunk, functions: [chunk_fixed]}
-    - {title: "2. Training: MiniLM with (cached) MNRL and paper-unique batches", module: train, functions: [fine_tune_minilm]}
-    - {title: "3. Milvus schema (FLAT + BM25 function) and hybrid search (RRF)", module: index, functions: [collection_schema, hybrid_search]}
-    - {title: "4. Reranker with the per-paper cap", module: rerank, functions: [cap_per_paper, rerank]}
-    - {title: "5. Summary prompt", file: prompts/summarize_v1.txt}
-    - {title: "6. Citation check", module: cite, functions: [judge_sentence, check_citations]}
-    - {title: "7. The whole flow", module: pipeline, functions: [answer_query]}

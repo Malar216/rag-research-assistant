@@ -307,15 +307,5 @@ def perf_cmd(ctx: typer.Context) -> None:
     typer.echo(json.dumps(run_performance(ctx.obj), indent=2))
 
 
-@app.command("deck")
-def deck_cmd(ctx: typer.Context) -> None:
-    """Phase 10: deck figures, worked examples (runs the LLM) and code snippets."""
-    import json
-
-    from rpa.deck import build_deck_assets
-
-    typer.echo(json.dumps(build_deck_assets(ctx.obj), indent=2))
-
-
 if __name__ == "__main__":
     app()
